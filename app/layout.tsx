@@ -5,9 +5,6 @@ export const metadata: Metadata = {
   title: "Garden Companion – Dein Pflanzen-Journal",
   description: "Pflege, plane und dokumentiere deine Pflanzen an einem Ort.",
   manifest: "/manifest.webmanifest",
-  other: {
-    "codex-preview": "development",
-  },
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",

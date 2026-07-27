@@ -15,6 +15,21 @@ Enthalten sind:
 - Dark- und Light-Mode
 - Foto-KI über eine serverseitige Netlify-/Next.js-Route
 
+## Stabilitätsrunde
+
+- Beschädigte oder zu große JSON-Backups werden abgefangen, ohne die App zu
+  unterbrechen.
+- Pflanzen, Aufgaben, Journalbilder und Texte werden vor dem Speichern begrenzt
+  und normalisiert.
+- Große Fotos werden weiterhin bis 25 MB angenommen, auf eine sichere Pixel- und
+  Übertragungsgröße komprimiert und nur als JPEG an die Foto-KI gesendet.
+- Wetter- und KI-Anfragen haben Timeouts und verständliche Fehlermeldungen; alte
+  Wetterdaten werden beim Wechsel des Standorts nicht wiederhergestellt.
+- Wiederkehrende Pflegeaufgaben planen nach verspäteter Erledigung den nächsten
+  Termin korrekt und lassen sich ohne doppelte Termine zurücknehmen.
+- Der Service Worker cached keine API- oder Anmeldeantworten mehr; zusätzliche
+  Browser-Sicherheitsheader sind aktiviert.
+
 ## Hochladen
 
 1. ZIP-Datei entpacken.
