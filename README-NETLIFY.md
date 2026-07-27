@@ -15,21 +15,6 @@ Enthalten sind:
 - Dark- und Light-Mode
 - Foto-KI über eine serverseitige Netlify-/Next.js-Route
 
-## Stabilitätsrunde
-
-- Beschädigte oder zu große JSON-Backups werden abgefangen, ohne die App zu
-  unterbrechen.
-- Pflanzen, Aufgaben, Journalbilder und Texte werden vor dem Speichern begrenzt
-  und normalisiert.
-- Große Fotos werden weiterhin bis 25 MB angenommen, auf eine sichere Pixel- und
-  Übertragungsgröße komprimiert und nur als JPEG an die Foto-KI gesendet.
-- Wetter- und KI-Anfragen haben Timeouts und verständliche Fehlermeldungen; alte
-  Wetterdaten werden beim Wechsel des Standorts nicht wiederhergestellt.
-- Wiederkehrende Pflegeaufgaben planen nach verspäteter Erledigung den nächsten
-  Termin korrekt und lassen sich ohne doppelte Termine zurücknehmen.
-- Der Service Worker cached keine API- oder Anmeldeantworten mehr; zusätzliche
-  Browser-Sicherheitsheader sind aktiviert.
-
 ## Hochladen
 
 1. ZIP-Datei entpacken.
@@ -46,16 +31,17 @@ Wert: dein OpenAI-API-Key
 Bereich: Functions / All scopes
 ```
 
-Optional:
+`gpt-5.6-luna` ist fest für kostensensitive Bildanalysen eingestellt. Ein
+API-Key allein reicht trotzdem nicht aus: Die OpenAI-API-Abrechnung ist
+getrennt von ChatGPT. Wenn die API „quota“ oder „billing“ meldet, müssen im
+API-Konto Zahlungsdaten bzw. Guthaben und die Projektlimits geprüft werden.
+
+Optional kann zusätzlich eine eigene Origin-Liste gesetzt werden, falls du die
+App unter einer weiteren Domain veröffentlichst:
 
 ```text
-OPENAI_VISION_MODEL=gpt-5.6-luna
+GARDEN_ALLOWED_ORIGINS=https://deine-domain.example
 ```
-
-`gpt-5.6-luna` ist für kostensensitive Bildanalysen ausgewählt. Ein API-Key
-allein reicht trotzdem nicht aus: Die OpenAI-API-Abrechnung ist getrennt von
-ChatGPT. Wenn die API „quota“ oder „billing“ meldet, müssen im API-Konto
-Zahlungsdaten bzw. Guthaben und die Projektlimits geprüft werden.
 
 Danach einmal neu deployen. Den API-Key niemals in den Chat, in den Browsercode
 oder in diese ZIP-Datei eintragen.
@@ -63,9 +49,17 @@ oder in diese ZIP-Datei eintragen.
 ## Daten
 
 Diese Netlify-Version speichert Pflanzen, Aufgaben und Journal lokal im Browser.
+Die Textdaten werden versioniert und validiert; Fotos werden nach Möglichkeit in
+IndexedDB abgelegt, damit der kleinere localStorage nicht so schnell vollläuft.
 Nutze in den Einstellungen den Export, um regelmäßig eine JSON-Sicherung zu
 erstellen. Eine geräteübergreifende Cloud-Synchronisierung bleibt der bisherigen
 ForgeCode-/Sites-Version vorbehalten.
+
+Die Foto-Route begrenzt Herkunft, Request-Größe, Bildformat, Häufigkeit und
+Laufzeit. Sie gibt keine Provider-Fehler, Bilder oder Schlüssel zurück. Der
+eingebaute Rate-Limiter gilt pro laufender Server-Instanz; für eine stark
+öffentliche Nutzung sollte zusätzlich ein Netlify-/Edge-Limit vorgeschaltet
+werden.
 
 ## Technischer Hinweis
 
