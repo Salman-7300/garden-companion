@@ -131,6 +131,16 @@ button { color: inherit; cursor: pointer; }
 @media (max-width:520px) { .mobile-nav { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); padding-inline: 2px; }.mobile-nav button { min-width: 0; font-size: 8px; }.mobile-nav button svg { width: 18px; height: 18px; }.weather-teaser { grid-template-columns: 82px 1fr; gap: 13px; padding: 20px 17px; }.weather-teaser-icon { width: 82px; height: 82px; }.weather-teaser h2 { font-size: 20px; }.weather-teaser p:not(.eyebrow) { font-size: 12px; margin: 7px 0 11px; }.weather-teaser .button { width: auto; min-height: 40px; padding: 8px 10px; font-size: 12px; }.calendar-grid { gap: 4px; }.calendar-day { min-height: 48px; border-radius: 10px; font-size: 12px; }.forecast-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }.temperature strong { font-size: 60px; }.form-two-col { grid-template-columns: 1fr; }.wide-modal { max-height: calc(100vh - 30px); overflow-y: auto; }.sync-actions .button { flex: 1; } }
 
 /* Photo AI, advice and theme additions */
+.media-mode-toggle { display: flex; gap: 7px; grid-column: 1 / -1; padding: 4px; border: 1px solid #e1d8c6; border-radius: 14px; background: #faf7ef; }
+.media-mode-toggle button { flex: 1; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 0; border-radius: 10px; color: #858b7d; background: transparent; font-size: 12px; font-weight: 750; }
+.media-mode-toggle button.active { color: var(--moss-dark); background: #e2ecd8; box-shadow: 0 2px 7px rgba(72,90,58,.08); }
+.video-upload { display: grid; align-content: start; }
+.video-preview { position: relative; overflow: hidden; min-height: 315px; border-radius: 21px; background: #273426; }
+.video-preview video { width: 100%; height: 315px; display: block; object-fit: cover; }
+.video-preview .icon-button { position: absolute; top: 12px; right: 12px; color: #fff; background: rgba(40,49,33,.58); border-color: rgba(255,255,255,.6); }
+.video-duration { position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 8px; color: #fff; background: rgba(40,49,33,.68); font-size: 12px; font-weight: 750; }
+.video-limit-note { display: flex; align-items: flex-start; gap: 7px; margin-top: 12px; color: #7c8775; font-size: 11px; line-height: 1.45; }
+.video-limit-note svg { flex: none; color: var(--moss); }
 .photo-source-actions { display: flex; gap: 9px; margin-top: 11px; }
 .photo-source-actions .button { flex: 1; min-height: 42px; padding: 8px 11px; font-size: 13px; }
 .diagnosis-plant-select { display: grid; gap: 7px; margin: 0 0 17px; color: #676e5c; font-size: 13px; font-weight: 700; }
@@ -188,6 +198,10 @@ button { color: inherit; cursor: pointer; }
 .theme-dark .ai-result-text, .theme-dark .ai-result > small { color: #c4d2bd; }
 .theme-dark .safety-note { border-color: #455941; background: #243323; }
 .theme-dark .safety-note p { color: #afc0a8; }
+.theme-dark .media-mode-toggle { border-color: #435340; background: #172117; }
+.theme-dark .media-mode-toggle button { color: #a8b5a1; }
+.theme-dark .media-mode-toggle button.active { color: #e1efd9; background: #30452d; }
+.theme-dark .video-limit-note { color: #afc0a8; }
 .theme-dark .good-tags span { color: #c7dfba; background: #30452d; }
 .theme-dark .avoid-tags span { color: #f0b48b; background: #493329; }
 .theme-dark .advice-source-note { color: #c4a98e; }
@@ -199,6 +213,9 @@ button { color: inherit; cursor: pointer; }
 .theme-dark .check-intro p:last-child { color: #b6c7ac; }
 @media (max-width:820px) { .advice-feature { align-items: flex-start; padding: 24px; }.advice-feature-icon { width: 72px; height: 72px; }.companion-grid, .tip-card-grid { grid-template-columns: 1fr; } }
 @media (max-width:520px) { .mobile-nav { grid-template-columns: repeat(8,minmax(0,1fr)); }.mobile-nav button { font-size: 7px; }.photo-source-actions { flex-direction: column; }.advice-tabs { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 3px; }.advice-tab { flex: none; }.advice-feature { gap: 10px; }.advice-feature h2 { font-size: 27px; }.advice-feature-icon { width: 57px; height: 57px; }.advice-feature-icon svg { width: 29px; }.companion-card, .tip-card { padding: 18px; } }
+
+@media (max-width: 820px) { .video-preview { min-height: 260px; }.video-preview video { height: 260px; } }
+@media (max-width: 520px) { .media-mode-toggle button { min-height: 38px; padding-inline: 5px; font-size: 11px; }.video-limit-note { font-size: 10px; } }
 
 /* Production hardening and quality-of-life additions */
 .page-alert { margin: 0 0 18px; }

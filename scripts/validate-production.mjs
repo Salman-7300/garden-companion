@@ -27,19 +27,52 @@ const [route, page, store, serviceWorker, headers, layout] = await Promise.all([
 ]);
 
 const checks = [
-  ["API-Body-Limit", route.includes("MAX_BODY_BYTES") && route.includes("readLimitedBody")],
+  [
+    "API-Body-Limit",
+    route.includes("MAX_BODY_BYTES") && route.includes("readLimitedBody"),
+  ],
   ["API-Origin-Schutz", route.includes("sameSiteOrigin")],
-  ["API-Timeout", route.includes("REQUEST_TIMEOUT_MS") && route.includes("AbortController")],
+  [
+    "API-Timeout",
+    route.includes("REQUEST_TIMEOUT_MS") && route.includes("AbortController"),
+  ],
+  [
+    "Video-Frame-Limit",
+    route.includes("MAX_VIDEO_FRAMES") &&
+      route.includes("MAX_VIDEO_TOTAL_CHARS") &&
+      page.includes("extractVideoFrames"),
+  ],
+  [
+    "Video-Kostenlimit",
+    route.includes("MAX_VIDEO_ATTEMPTS_PER_CLIENT") &&
+      route.includes("videoRateLimit"),
+  ],
   ["API-No-Store", route.includes('"cache-control": "no-store')],
-  ["Lokale-Versionierung", store.includes('STORAGE_VERSION = 2')],
-  ["IndexedDB-Bildspeicher", store.includes("indexedDB") && store.includes("IMAGE_STORE_NAME")],
+  ["Lokale-Versionierung", store.includes("STORAGE_VERSION = 2")],
+  [
+    "IndexedDB-Bildspeicher",
+    store.includes("indexedDB") && store.includes("IMAGE_STORE_NAME"),
+  ],
   ["Import-Limit", page.includes("MAX_IMPORT_BYTES")],
   ["Wetter-Validierung", page.includes("function weatherFrom")],
-  ["Löschfunktionen", page.includes("deletePlant") && page.includes("deleteJournalEntry")],
-  ["Service-Worker-API-Ausschluss", serviceWorker.includes('url.pathname.startsWith("/api/")')],
-  ["Sicherheitsheader", headers.toLowerCase().includes("x-content-type-options") && headers.toLowerCase().includes("permissions-policy")],
+  [
+    "Löschfunktionen",
+    page.includes("deletePlant") && page.includes("deleteJournalEntry"),
+  ],
+  [
+    "Service-Worker-API-Ausschluss",
+    serviceWorker.includes('url.pathname.startsWith("/api/")'),
+  ],
+  [
+    "Sicherheitsheader",
+    headers.toLowerCase().includes("x-content-type-options") &&
+      headers.toLowerCase().includes("permissions-policy"),
+  ],
   ["Produktions-Marker-entfernt", !layout.includes("codex-preview")],
-  ["Keine-Cloud-API-im-Netlify-Paket", !(await exists("app/api/garden/route.ts"))],
+  [
+    "Keine-Cloud-API-im-Netlify-Paket",
+    !(await exists("app/api/garden/route.ts")),
+  ],
 ];
 
 const failed = checks.filter(([, passed]) => !passed).map(([name]) => name);
@@ -47,5 +80,7 @@ if (failed.length) {
   console.error(`Produktions-Check fehlgeschlagen: ${failed.join(", ")}`);
   process.exitCode = 1;
 } else {
-  console.log(`Produktions-Check erfolgreich: ${checks.length} Schutz- und Stabilitätspunkte geprüft.`);
+  console.log(
+    `Produktions-Check erfolgreich: ${checks.length} Schutz- und Stabilitätspunkte geprüft.`,
+  );
 }

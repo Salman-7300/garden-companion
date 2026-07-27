@@ -12,6 +12,8 @@ Enthalten sind:
 - Galerie- und Kameraauswahl
 - Fotos bis 25 MB auswählbar; vor der Foto-KI werden sie automatisch auf eine
   Netlify-taugliche Größe verkleinert
+- Kurzvideo-Scan für Videos bis 10 Sekunden und 40 MB; lokal werden sechs
+  verkleinerte Einzelbilder extrahiert, das Originalvideo wird nicht übertragen
 - Dark- und Light-Mode
 - Foto-KI über eine serverseitige Netlify-/Next.js-Route
 
@@ -55,14 +57,17 @@ Nutze in den Einstellungen den Export, um regelmäßig eine JSON-Sicherung zu
 erstellen. Eine geräteübergreifende Cloud-Synchronisierung bleibt der bisherigen
 ForgeCode-/Sites-Version vorbehalten.
 
-Die Foto-Route begrenzt Herkunft, Request-Größe, Bildformat, Häufigkeit und
-Laufzeit. Sie gibt keine Provider-Fehler, Bilder oder Schlüssel zurück. Der
+Die Analyse-Route begrenzt Herkunft, Request-Größe, Medienformat, Häufigkeit
+und Laufzeit. Fotoanalysen und Kurzvideo-Scans haben getrennte Kostenlimits;
+ein Kurzvideo darf pro Client höchstens dreimal im Zeitfenster analysiert
+werden. Die Route gibt keine Provider-Fehler, Bilder oder Schlüssel zurück. Der
 eingebaute Rate-Limiter gilt pro laufender Server-Instanz; für eine stark
 öffentliche Nutzung sollte zusätzlich ein Netlify-/Edge-Limit vorgeschaltet
 werden.
 
 ## Technischer Hinweis
 
-Die automatische Bildverarbeitung nimmt große Handyfotos an, verkleinert sie
-im Browser und überträgt nur die komprimierte Version an die Foto-KI. Dadurch
-bleibt der eigentliche Upload unter dem Limit der Netlify-Funktion.
+Die automatische Medienverarbeitung nimmt große Handyfotos und kurze Videos
+an, verarbeitet sie im Browser und überträgt nur komprimierte Bilder an die
+Pflanzenanalyse. Beim Video sind das sechs repräsentative Frames; dadurch
+bleibt der eigentliche Request unter dem Limit der Netlify-Funktion.
