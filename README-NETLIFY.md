@@ -34,8 +34,13 @@ Bereich: Functions / All scopes
 Optional:
 
 ```text
-OPENAI_VISION_MODEL=gpt-5.6
+OPENAI_VISION_MODEL=gpt-5.6-luna
 ```
+
+`gpt-5.6-luna` ist für kostensensitive Bildanalysen ausgewählt. Ein API-Key
+allein reicht trotzdem nicht aus: Die OpenAI-API-Abrechnung ist getrennt von
+ChatGPT. Wenn die API „quota“ oder „billing“ meldet, müssen im API-Konto
+Zahlungsdaten bzw. Guthaben und die Projektlimits geprüft werden.
 
 Danach einmal neu deployen. Den API-Key niemals in den Chat, in den Browsercode
 oder in diese ZIP-Datei eintragen.

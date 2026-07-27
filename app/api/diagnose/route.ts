@@ -1,5 +1,5 @@
 type DiagnosisRequest = { image?: unknown; symptoms?: unknown; plantName?: unknown };
-type OpenAIResponse = { output_text?: string; output?: Array<{ content?: Array<{ text?: string }> }>; error?: { message?: string } };
+type OpenAIResponse = { output_text?: string; output?: Array<{ content?: Array<{ text?: string }> }>; error?: { message?: string; code?: string; type?: string } };
 const attempts = new Map<string, { startedAt: number; count: number }>();
 const windowMs = 10 * 60 * 1000;
 const maxAttempts = 12;
@@ -8,6 +8,16 @@ function json(body: Record<string, unknown>, status = 200) { return Response.jso
 function outputText(data: OpenAIResponse) { if (typeof data.output_text === "string" && data.output_text.trim()) return data.output_text.trim(); return (data.output ?? []).flatMap((item) => item.content ?? []).map((item) => item.text ?? "").filter(Boolean).join("\n").trim(); }
 function allowedImage(value: unknown): value is string { return typeof value === "string" && /^data:image\/(png|jpe?g|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(value); }
 function clientKey(request: Request) { return request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anonymous"; }
+function providerFailure(status: number, providerMessage: string) {
+  const normalized = providerMessage.toLowerCase();
+  if (normalized.includes("quota") || normalized.includes("billing") || normalized.includes("insufficient_quota") || normalized.includes("exceeded your current quota")) {
+    return { error: "ai_quota_exceeded", status: 503, message: "Die Foto-KI ist eingerichtet, aber das OpenAI-API-Konto hat momentan kein verfügbares Guthaben oder sein Nutzungslimit erreicht. Bitte die API-Abrechnung bzw. das Guthaben prüfen. ChatGPT und die API haben getrennte Abrechnungen." };
+  }
+  if (status === 401) return { error: "ai_invalid_key", status: 503, message: "Der OpenAI-API-Key wurde abgelehnt. Bitte den Key in Netlify prüfen und danach neu deployen." };
+  if (status === 403) return { error: "ai_forbidden", status: 503, message: "Das OpenAI-API-Projekt darf dieses Modell oder diese Funktion momentan nicht verwenden. Bitte Projekt, Modellzugriff und API-Abrechnung prüfen." };
+  if (status === 429) return { error: "ai_rate_limited", status: 429, message: "Die Foto-KI erhält gerade zu viele Anfragen. Bitte kurz warten und erneut versuchen." };
+  return { error: "ai_provider_failed", status: 502, message: "Die Foto-KI konnte die Bildanalyse beim KI-Dienst gerade nicht abschließen." };
+}
 
 export async function POST(request: Request) {
   const key = clientKey(request); const now = Date.now(); const previous = attempts.get(key); const current = !previous || now - previous.startedAt > windowMs ? { startedAt: now, count: 1 } : { ...previous, count: previous.count + 1 }; attempts.set(key, current);
@@ -32,9 +42,9 @@ Sicherheit: ein kurzer Hinweis, dass dies keine sichere Diagnose ist und bei sta
 
 Erfinde keine Details, die das Foto nicht zeigt. Gib keine Dosierungen oder selbst hergestellten Pflanzenschutzmittel-Rezepte an. Berücksichtige, dass gelbe Blätter, Flecken oder hängende Blätter auch durch Pflegefehler und nicht durch Schädlinge entstehen können.`;
   try {
-    const openAiResponse = await fetch("https://api.openai.com/v1/responses", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` }, body: JSON.stringify({ model: process.env.OPENAI_VISION_MODEL || "gpt-5.6", input: [{ role: "user", content: [{ type: "input_text", text: prompt }, { type: "input_image", image_url: input.image, detail: "high" }] }], max_output_tokens: 700 }) });
+    const openAiResponse = await fetch("https://api.openai.com/v1/responses", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` }, body: JSON.stringify({ model: process.env.OPENAI_VISION_MODEL || "gpt-5.6-luna", input: [{ role: "user", content: [{ type: "input_text", text: prompt }, { type: "input_image", image_url: input.image, detail: "high" }] }], max_output_tokens: 700 }) });
     const data = await openAiResponse.json() as OpenAIResponse;
-    if (!openAiResponse.ok) return json({ error: "ai_provider_failed", message: data.error?.message || "Die Bildanalyse wurde vom KI-Dienst abgelehnt." }, openAiResponse.status === 429 ? 429 : 502);
+    if (!openAiResponse.ok) { const failure = providerFailure(openAiResponse.status, data.error?.message || data.error?.code || data.error?.type || ""); return json({ error: failure.error, message: failure.message }, failure.status); }
     const result = outputText(data); if (!result) return json({ error: "empty_ai_result", message: "Die Foto-KI hat keine Einschätzung zurückgegeben." }, 502);
     return json({ result });
   } catch { return json({ error: "ai_unreachable", message: "Der KI-Dienst ist momentan nicht erreichbar." }, 502); }

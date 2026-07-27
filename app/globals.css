@@ -135,6 +135,7 @@ button { color: inherit; cursor: pointer; }
 .photo-source-actions .button { flex: 1; min-height: 42px; padding: 8px 11px; font-size: 13px; }
 .diagnosis-plant-select { display: grid; gap: 7px; margin: 0 0 17px; color: #676e5c; font-size: 13px; font-weight: 700; }
 .diagnosis-plant-select select { min-height: 42px; padding: 8px 11px; border: 1px solid #e1d8c6; border-radius: 12px; background: #fffdf8; color: var(--ink); }
+.diagnosis-select-note { color: #929989; font-size: 11px; font-weight: 500; line-height: 1.4; }
 .secondary-check { margin-top: 11px; }
 .ai-result { margin-top: 20px; padding: 18px; border: 1px solid #cbdab9; border-radius: 16px; background: linear-gradient(135deg, #eff5e9, #f8f4e8); }
 .ai-result-heading { display: flex; align-items: center; gap: 10px; }
