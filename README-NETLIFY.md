@@ -1,73 +1,157 @@
-# Garden Companion für Netlify
+# Garden Companion V1.1 für Netlify
 
-Das ist die selbst hochladbare Netlify-Version von Garden Companion im Design
-„Cozy Plant Journal“.
+Garden Companion ist eine eigenständige, lokal speichernde Pflanzen-App im
+Design „Cozy Plant Journal“. Diese Variante enthält bewusst **keine Anmeldung
+und keine Cloud-Synchronisierung**. Persönliche Gartendaten bleiben im
+verwendeten Browser; nur ausdrücklich gestartete Online-Funktionen übertragen
+die dafür benötigten Daten.
 
-Enthalten sind:
+## Was V1.1 enthält
 
-- Pflanzenübersicht mit Gemüse, Obst, Kräutern, Zimmer- und Zierpflanzen
+- Pflanzenübersicht für Gemüse, Obst, Kräuter, Zimmer- und Zierpflanzen
+- 73 kuratierte, pflanzenspezifische Pflegeprofile
+- automatische Startwerte für Licht, Gießen und Düngen
+- Standort-, Winter-, Problem- und Pflegehinweise in jeder Pflanzenakte
 - automatische Wasser- und Düngeaufgaben
 - Kalender, Wetter-/Frostbereich und Garten-Tipps
-- Foto-Journal, Datenexport und Datenimport
-- Galerie- und Kameraauswahl
-- Fotos bis 25 MB auswählbar; vor der Foto-KI werden sie automatisch auf eine
-  Netlify-taugliche Größe verkleinert
-- Kurzvideo-Scan für Videos bis 10 Sekunden und 40 MB; lokal werden sechs
-  verkleinerte Einzelbilder extrahiert, das Originalvideo wird nicht übertragen
-- Dark- und Light-Mode
-- Foto-KI über eine serverseitige Netlify-/Next.js-Route
+- Foto-Journal und eigener Diagnoseverlauf
+- Foto-KI und Kurzvideo-Scan über eine geschützte serverseitige Route
+- „Im Journal speichern“ nach einer Analyse
+- eigene Beobachtung, Symptome, KI-Einschätzung und repräsentatives Bild im Verlauf
+- „In 7 Tagen erneut prüfen“ mit passender Aufgabe
+- Filter nach Momenten, Diagnosen und Pflanzen
+- lokaler Export, Import und vollständiges Löschen
+- PWA-/Offline-Grundfunktion, Light- und Dark-Mode
+- integrierte Datenschutz-, Impressums- und Feedbackansicht
 
-## Hochladen
+## Warum die Daten lokal bleiben
 
-1. ZIP-Datei entpacken.
-2. Den Ordner `garden-companion-netlify` in Netlify Drop ziehen.
-3. Falls Netlify nach einem Build fragt, `npm run build` als Build-Befehl und
-   `.next` als Veröffentlichungsordner verwenden. Die Datei `netlify.toml`
-   enthält diese Werte bereits.
+Für eine persönliche Garten-App ist lokaler Speicher der beste V1-Start:
 
-Für die Foto-KI danach in Netlify eintragen:
+1. Es ist kein Konto notwendig.
+2. Pflanzen, Journal und Bilder werden nicht automatisch in eine Datenbank
+   übertragen.
+3. Die laufenden Infrastrukturkosten bleiben klein.
+4. Der Nutzer behält mit Export, Import und Löschen die Kontrolle.
 
-```text
-Name: OPENAI_API_KEY
-Wert: dein OpenAI-API-Key
-Bereich: Functions / All scopes
-```
-
-`gpt-5.6-luna` ist fest für kostensensitive Bildanalysen eingestellt. Ein
-API-Key allein reicht trotzdem nicht aus: Die OpenAI-API-Abrechnung ist
-getrennt von ChatGPT. Wenn die API „quota“ oder „billing“ meldet, müssen im
-API-Konto Zahlungsdaten bzw. Guthaben und die Projektlimits geprüft werden.
-
-Optional kann zusätzlich eine eigene Origin-Liste gesetzt werden, falls du die
-App unter einer weiteren Domain veröffentlichst:
-
-```text
-GARDEN_ALLOWED_ORIGINS=https://deine-domain.example
-```
-
-Danach einmal neu deployen. Den API-Key niemals in den Chat, in den Browsercode
-oder in diese ZIP-Datei eintragen.
-
-## Daten
-
-Diese Netlify-Version speichert Pflanzen, Aufgaben und Journal lokal im Browser.
-Die Textdaten werden versioniert und validiert; Fotos werden nach Möglichkeit in
-IndexedDB abgelegt, damit der kleinere localStorage nicht so schnell vollläuft.
-Nutze in den Einstellungen den Export, um regelmäßig eine JSON-Sicherung zu
-erstellen. Eine geräteübergreifende Cloud-Synchronisierung bleibt der bisherigen
-ForgeCode-/Sites-Version vorbehalten.
-
-Die Analyse-Route begrenzt Herkunft, Request-Größe, Medienformat, Häufigkeit
-und Laufzeit. Fotoanalysen und Kurzvideo-Scans haben getrennte Kostenlimits;
-ein Kurzvideo darf pro Client höchstens dreimal im Zeitfenster analysiert
-werden. Die Route gibt keine Provider-Fehler, Bilder oder Schlüssel zurück. Der
-eingebaute Rate-Limiter gilt pro laufender Server-Instanz; für eine stark
-öffentliche Nutzung sollte zusätzlich ein Netlify-/Edge-Limit vorgeschaltet
+Der Nachteil ist wichtig: Ohne Export gibt es keine zweite Kopie und keinen
+automatischen Gerätewechsel. Deshalb sollte regelmäßig ein JSON-Backup erstellt
 werden.
 
-## Technischer Hinweis
+## Netlify-Deployment
 
-Die automatische Medienverarbeitung nimmt große Handyfotos und kurze Videos
-an, verarbeitet sie im Browser und überträgt nur komprimierte Bilder an die
-Pflanzenanalyse. Beim Video sind das sechs repräsentative Frames; dadurch
-bleibt der eigentliche Request unter dem Limit der Netlify-Funktion.
+1. ZIP-Datei entpacken.
+2. Den Projektordner in ein Git-Repository übernehmen oder über Netlify
+   importieren.
+3. Build-Befehl: `npm run build`
+4. Veröffentlichungsordner: `.next`
+5. Node-Version: `22.13.0`
+
+Die Datei `netlify.toml` enthält diese Werte bereits.
+
+## OpenAI-Variable
+
+Für die Foto- und Videoanalyse in Netlify eintragen:
+
+```text
+OPENAI_API_KEY=dein OpenAI-API-Key
+```
+
+Optional kann ein anderes freigegebenes Vision-Modell gesetzt werden:
+
+```text
+OPENAI_VISION_MODEL=gpt-5.6-luna
+```
+
+Zusätzliche erlaubte Origins werden kommasepariert eingetragen:
+
+```text
+GARDEN_ALLOWED_ORIGINS=https://garden.forgecode.de,https://deine-domain.example
+```
+
+Den API-Key niemals in Browsercode, Git, Chatnachrichten oder die ZIP-Datei
+schreiben. Nach einer Variablenänderung ist ein neuer Netlify-Deploy nötig.
+ChatGPT-Abonnement und OpenAI-API-Abrechnung sind getrennte Produkte.
+
+## Medienverarbeitung
+
+### Foto
+
+- Auswahl bis 25 MB
+- Verkleinerung und Komprimierung im Browser
+- Übertragung erst nach Klick auf „Foto-KI starten“
+- keine automatische Aufnahme in das Journal
+
+### Kurzvideo
+
+- maximal 10 Sekunden und 40 MB
+- lokale Extraktion von sechs verkleinerten Einzelbildern
+- das Originalvideo wird nicht an die Analyse-Route übertragen
+- beim freiwilligen Speichern bleibt nur ein repräsentatives Bild lokal im
+  Diagnoseverlauf
+
+## Lokaler Speicher und Migration
+
+V1.1 verwendet Snapshot-Version 3:
+
+- Textdaten und Einstellungen: Local Storage
+- Bilder: nach Möglichkeit IndexedDB
+- vorhandene V2-Snapshots werden beim ersten Start gelesen und automatisch als
+  V3 gespeichert
+- Importdateien werden typisiert, begrenzt und bereinigt
+- maximal 300 Pflanzen, 1.200 Aufgaben und 500 Journal-Einträge
+- Backup-Import bis 50 MB; große Fotobestände sollten regelmäßig bereinigt werden
+
+## Sicherheitsgrenzen der Analyse-Route
+
+Die Route prüft unter anderem:
+
+- Herkunft der Anfrage
+- Content-Type und Request-Größe
+- erlaubte Bildformate
+- Anzahl und Gesamtgröße der Videoframes
+- Zeitlimit der Provideranfrage
+- getrennte Foto- und Videolimits
+- No-Store-Header und neutrale Fehlermeldungen
+
+Der eingebaute Rate-Limiter arbeitet pro laufender Serverinstanz. Für eine stark
+öffentliche oder kommerzielle Nutzung gehört zusätzlich ein verteiltes
+Netlify-/Edge-Limit davor.
+
+## Testbefehle
+
+```bash
+npm ci
+npm run lint
+npm test
+npm run build
+```
+
+Der optionale echte Browser-Smoke-Test benötigt Python, Playwright und einen
+lokal laufenden Produktionsserver:
+
+```bash
+npm run start -- --hostname 127.0.0.1 --port 3000
+python scripts/browser-smoke.py
+```
+
+Der Smoke-Test prüft Desktop- und Mobilansicht, Pflegeprofile,
+Diagnose→Journal→Nachprüfung, Backup, Rechtstexte, ungültige Dateien und die
+Offline-Grundfunktion. Die KI-Antwort wird dabei absichtlich gemockt; dadurch
+entstehen keine API-Kosten.
+
+
+## Checkliste vor einer gewerblichen Veröffentlichung
+
+- vollständige ladungsfähige Anbieteranschrift und Rechtstexte juristisch prüfen
+- Netlify- und OpenAI-Auftragsverarbeitung sowie gewünschte API-Aufbewahrung klären
+- passende Open-Meteo-Lizenz beziehungsweise Kunden-API für den Nutzungszweck einsetzen
+- verteilten Rate-Limiter und ein festes monatliches OpenAI-Kostenlimit ergänzen
+- echte Smartphone-Abnahme aus `TESTPLAN.md` durchführen
+
+## Rechtstexte
+
+Die integrierten Hinweise erklären die tatsächlichen Datenwege dieses
+Projektstands. Vor einer breiten gewerblichen Veröffentlichung sollten
+Anbieterangaben, Auftragsverarbeitung, Rechtsgrundlagen und die konkreten
+Providerverträge juristisch geprüft werden.

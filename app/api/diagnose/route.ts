@@ -22,7 +22,11 @@ const MAX_ATTEMPTS_GLOBAL = 80;
 const MAX_VIDEO_ATTEMPTS_PER_CLIENT = 3;
 const MAX_VIDEO_ATTEMPTS_GLOBAL = 24;
 const REQUEST_TIMEOUT_MS = 30_000;
-const MODEL = "gpt-5.6-luna";
+const DEFAULT_MODEL = "gpt-5.6-luna";
+const configuredModel = (process.env.OPENAI_VISION_MODEL || DEFAULT_MODEL).trim();
+const MODEL = /^[a-z0-9][a-z0-9._-]{1,79}$/i.test(configuredModel)
+  ? configuredModel
+  : DEFAULT_MODEL;
 const ALLOWED_SYMPTOMS = new Set([
   "Gelbe Blätter",
   "Hängende Blätter",
@@ -282,6 +286,21 @@ export async function POST(request: Request) {
       id,
     );
   }
+
+  const contentType = request.headers
+    .get("content-type")
+    ?.split(";", 1)[0]
+    ?.trim()
+    .toLowerCase();
+  if (contentType !== "application/json")
+    return json(
+      {
+        error: "unsupported_media_type",
+        message: "Die Pflanzenanalyse akzeptiert ausschließlich JSON-Anfragen.",
+      },
+      415,
+      id,
+    );
 
   const key = clientKey(request);
   const limits = rateLimit(key, startedAt);

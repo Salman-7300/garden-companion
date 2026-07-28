@@ -1,10 +1,12 @@
-export const STORAGE_KEY = "garden-companion-state-v2";
-export const STORAGE_BACKUP_KEY = "garden-companion-state-v2-backup";
-export const STORAGE_VERSION = 2;
+export const STORAGE_KEY = "garden-companion-state-v3";
+export const STORAGE_BACKUP_KEY = "garden-companion-state-v3-backup";
+export const PREVIOUS_STORAGE_KEY = "garden-companion-state-v2";
+export const PREVIOUS_STORAGE_BACKUP_KEY = "garden-companion-state-v2-backup";
+export const STORAGE_VERSION = 3;
 export const MAX_PLANTS = 300;
 export const MAX_TASKS = 1_200;
 export const MAX_JOURNAL_ENTRIES = 500;
-export const MAX_IMPORT_BYTES = 2_500_000;
+export const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
 
 type ImageRecord = { key: string; value: string };
 type SnapshotRecord = Record<string, unknown>;

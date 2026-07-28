@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Garden Companion – Dein Pflanzen-Journal",
-  description: "Pflege, plane und dokumentiere deine Pflanzen an einem Ort.",
+  description: "Pflege, dokumentiere und verfolge deine Pflanzen mit individuellen Profilen und Diagnoseverlauf.",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: "/favicon.svg",

@@ -1,6 +1,6 @@
 {
   "name": "garden-companion",
-  "version": "0.1.0",
+  "version": "1.1.0",
   "private": true,
   "engines": {
     "node": ">=22.13.0"
@@ -10,7 +10,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint . --ignore-pattern .next",
-    "test": "node scripts/validate-production.mjs"
+    "test": "npm run test:static && npm run test:api",
+    "test:static": "node scripts/validate-production.mjs",
+    "test:api": "node --no-warnings --experimental-strip-types scripts/api-smoke.mjs",
+    "test:browser": "python scripts/browser-smoke.py"
   },
   "dependencies": {
     "next": "16.2.6",

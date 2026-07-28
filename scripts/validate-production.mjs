@@ -17,21 +17,30 @@ async function exists(relativePath) {
   }
 }
 
-const [route, page, store, serviceWorker, headers, layout] = await Promise.all([
-  source("app/api/diagnose/route.ts"),
-  source("app/page.tsx"),
-  source("app/local-store.ts"),
-  source("public/sw.js"),
-  source("next.config.ts"),
-  source("app/layout.tsx"),
-]);
+const [route, page, store, profiles, serviceWorker, headers, layout, readme] =
+  await Promise.all([
+    source("app/api/diagnose/route.ts"),
+    source("app/page.tsx"),
+    source("app/local-store.ts"),
+    source("app/plant-profiles.ts"),
+    source("public/sw.js"),
+    source("next.config.ts"),
+    source("app/layout.tsx"),
+    source("README-NETLIFY.md"),
+  ]);
 
+const curatedProfileCount = (profiles.match(/\n  profile\(/g) ?? []).length;
 const checks = [
   [
     "API-Body-Limit",
     route.includes("MAX_BODY_BYTES") && route.includes("readLimitedBody"),
   ],
   ["API-Origin-Schutz", route.includes("sameSiteOrigin")],
+  [
+    "API-Content-Type-Schutz",
+    route.includes('contentType !== "application/json"') &&
+      route.includes("unsupported_media_type"),
+  ],
   [
     "API-Timeout",
     route.includes("REQUEST_TIMEOUT_MS") && route.includes("AbortController"),
@@ -48,7 +57,12 @@ const checks = [
       route.includes("videoRateLimit"),
   ],
   ["API-No-Store", route.includes('"cache-control": "no-store')],
-  ["Lokale-Versionierung", store.includes("STORAGE_VERSION = 2")],
+  [
+    "Lokale-Versionierung-und-Migration",
+    store.includes("STORAGE_VERSION = 3") &&
+      store.includes("PREVIOUS_STORAGE_KEY") &&
+      page.includes("localStorage.getItem(PREVIOUS_STORAGE_KEY)"),
+  ],
   [
     "IndexedDB-Bildspeicher",
     store.includes("indexedDB") && store.includes("IMAGE_STORE_NAME"),
@@ -60,18 +74,62 @@ const checks = [
     page.includes("deletePlant") && page.includes("deleteJournalEntry"),
   ],
   [
+    "73-Pflanzenprofile",
+    curatedProfileCount === 73 &&
+      profiles.includes("findCuratedPlantProfile") &&
+      profiles.includes("getPlantProfile"),
+  ],
+  [
+    "Diagnose-Journal",
+    page.includes("saveDiagnosisToJournal") &&
+      page.includes('kind: "diagnosis"') &&
+      page.includes("analysisImage"),
+  ],
+  [
+    "Sieben-Tage-Nachprüfung",
+    page.includes("In 7 Tagen erneut prüfen") &&
+      page.includes("sourceEntryId") &&
+      page.includes("followUpAt"),
+  ],
+  [
+    "Journal-Filter-und-Wiederholung",
+    page.includes("visibleJournal") &&
+      page.includes("journalPlantFilter") &&
+      page.includes("repeatDiagnosis"),
+  ],
+  [
+    "Rechtliches-und-Feedback",
+    page.includes('setLegalView("privacy")') &&
+      page.includes('setLegalView("imprint")') &&
+      page.includes('setLegalView("feedback")') &&
+      page.includes("keine Pflanzenfotos oder Journal-Daten"),
+  ],
+  [
+    "KI-Grenzen-sichtbar",
+    page.includes("vorsichtige Orientierung") &&
+      page.includes("ersetzt keine Fachberatung"),
+  ],
+  [
     "Service-Worker-API-Ausschluss",
-    serviceWorker.includes('url.pathname.startsWith("/api/")'),
+    serviceWorker.includes('url.pathname.startsWith("/api/")') &&
+      serviceWorker.includes("garden-companion-v5"),
   ],
   [
     "Sicherheitsheader",
     headers.toLowerCase().includes("x-content-type-options") &&
-      headers.toLowerCase().includes("permissions-policy"),
+      headers.toLowerCase().includes("permissions-policy") &&
+      headers.toLowerCase().includes("strict-transport-security"),
   ],
   ["Produktions-Marker-entfernt", !layout.includes("codex-preview")],
   [
     "Keine-Cloud-API-im-Netlify-Paket",
     !(await exists("app/api/garden/route.ts")),
+  ],
+  [
+    "Betriebs-und-Testdokumentation",
+    readme.includes("Garden Companion V1.1") &&
+      (await exists("TESTPLAN.md")) &&
+      (await exists("scripts/browser-smoke.py")),
   ],
 ];
 
@@ -81,6 +139,6 @@ if (failed.length) {
   process.exitCode = 1;
 } else {
   console.log(
-    `Produktions-Check erfolgreich: ${checks.length} Schutz- und Stabilitätspunkte geprüft.`,
+    `Produktions-Check erfolgreich: ${checks.length} Schutz-, Funktions- und Stabilitätspunkte geprüft; ${curatedProfileCount} Pflegeprofile erkannt.`,
   );
 }

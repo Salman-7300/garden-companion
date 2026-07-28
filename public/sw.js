@@ -1,4 +1,4 @@
-const CACHE = "garden-companion-v4";
+const CACHE = "garden-companion-v5";
 const CORE = ["/", "/manifest.webmanifest", "/favicon.svg"];
 
 self.addEventListener("install", (event) => {

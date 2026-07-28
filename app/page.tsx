@@ -13,11 +13,21 @@ import {
   MAX_PLANTS,
   MAX_TASKS,
   prepareSnapshot,
+  PREVIOUS_STORAGE_BACKUP_KEY,
+  PREVIOUS_STORAGE_KEY,
   STORAGE_BACKUP_KEY,
   STORAGE_KEY,
   STORAGE_VERSION,
   type LocalSnapshot,
 } from "./local-store";
+import {
+  curatedPlantCatalog,
+  findCuratedPlantProfile,
+  getPlantProfile,
+  type PlantCategory,
+  type PlantLight,
+  type PlantProfile,
+} from "./plant-profiles";
 
 type Section =
   | "overview"
@@ -28,11 +38,14 @@ type Section =
   | "advice"
   | "journal"
   | "settings";
-type Category = "Gemüse" | "Obst" | "Kräuter" | "Zimmerpflanze" | "Zierpflanze";
-type Light = "Viel Sonne" | "Hell" | "Indirekt" | "Halbschatten" | "Schatten";
+type Category = PlantCategory;
+type Light = PlantLight;
 type TaskType = "water" | "fertilize" | "inspect" | "light";
 type Theme = "light" | "dark";
 type AdviceTab = "companions" | "rain" | "insects" | "growth" | "methods";
+type JournalKind = "moment" | "diagnosis";
+type JournalFilter = "all" | "diagnosis" | "moments";
+type LegalView = "privacy" | "imprint" | "feedback" | null;
 
 type Plant = {
   id: string;
@@ -59,15 +72,22 @@ type CareTask = {
   recurring: boolean;
   done: boolean;
   completedAt?: string;
+  sourceEntryId?: string;
 };
 type JournalEntry = {
   id: string;
   date: string;
+  createdAt: string;
   title: string;
   note: string;
   plant: string;
   plantId?: string;
   image?: string;
+  kind: JournalKind;
+  symptoms?: string[];
+  diagnosis?: string;
+  mediaType?: "photo" | "video";
+  followUpAt?: string;
 };
 type Weather = {
   locationName: string;
@@ -150,106 +170,7 @@ const symptoms = [
   "Klebrige Stellen",
   "Kleine Schädlinge",
 ];
-const plantCatalog: Array<{ category: Category; names: string[] }> = [
-  {
-    category: "Gemüse",
-    names: [
-      "Tomate",
-      "Paprika",
-      "Chili",
-      "Gurke",
-      "Zucchini",
-      "Kürbis",
-      "Karotte",
-      "Radieschen",
-      "Salat",
-      "Kartoffel",
-      "Bohne",
-      "Erbse",
-      "Kohlrabi",
-      "Brokkoli",
-      "Blumenkohl",
-      "Spinat",
-      "Mangold",
-      "Zwiebel",
-      "Knoblauch",
-    ],
-  },
-  {
-    category: "Obst",
-    names: [
-      "Erdbeere",
-      "Himbeere",
-      "Johannisbeere",
-      "Heidelbeere",
-      "Apfelbaum",
-      "Birnbaum",
-      "Kirschbaum",
-      "Pflaumenbaum",
-      "Zitronenbaum",
-      "Orangenbaum",
-    ],
-  },
-  {
-    category: "Kräuter",
-    names: [
-      "Basilikum",
-      "Petersilie",
-      "Schnittlauch",
-      "Minze",
-      "Rosmarin",
-      "Thymian",
-      "Oregano",
-      "Salbei",
-      "Koriander",
-      "Dill",
-      "Zitronenmelisse",
-    ],
-  },
-  {
-    category: "Zimmerpflanze",
-    names: [
-      "Monstera",
-      "Efeutute",
-      "Bogenhanf",
-      "Ficus",
-      "Gummibaum",
-      "Calathea",
-      "Philodendron",
-      "Glücksfeder",
-      "Friedenslilie",
-      "Orchidee",
-      "Aloe vera",
-      "Drachenbaum",
-      "Yucca",
-      "Zimmerpalme",
-      "Weihnachtskaktus",
-      "Kaktus",
-      "Sukkulente",
-    ],
-  },
-  {
-    category: "Zierpflanze",
-    names: [
-      "Lavendel",
-      "Rose",
-      "Hortensie",
-      "Sonnenblume",
-      "Tulpe",
-      "Geranie",
-      "Petunie",
-      "Hibiskus",
-      "Oleander",
-      "Fuchsie",
-      "Azalee",
-      "Rhododendron",
-      "Dahlie",
-      "Narzisse",
-      "Chrysantheme",
-      "Begonie",
-    ],
-  },
-];
+const plantCatalog = curatedPlantCatalog;
 const nav: Array<{ id: Section; label: string; icon: IconName }> = [
   { id: "overview", label: "Übersicht", icon: "home" },
   { id: "plants", label: "Pflanzen", icon: "plant" },
@@ -602,9 +523,9 @@ function recurringTask(
 }
 function taskFrom(raw: unknown, plants: Plant[], index: number): CareTask {
   const x = (raw ?? {}) as Record<string, unknown>;
-  const p =
-    plants.find((item) => item.id === x.plantId || item.name === x.plant) ??
-    plants[0];
+  const p = plants.find(
+    (item) => item.id === x.plantId || item.name === x.plant,
+  );
   const t = ["water", "fertilize", "inspect", "light"].includes(String(x.type))
     ? (String(x.type) as TaskType)
     : "inspect";
@@ -618,12 +539,16 @@ function taskFrom(raw: unknown, plants: Plant[], index: number): CareTask {
     recurring: Boolean(x.recurring),
     done: Boolean(x.done),
     completedAt: typeof x.completedAt === "string" ? x.completedAt : undefined,
+    sourceEntryId:
+      typeof x.sourceEntryId === "string"
+        ? clipped(x.sourceEntryId, 120)
+        : undefined,
   };
 }
 function syncTasks(plants: Plant[], tasks: CareTask[]) {
   const ids = new Set(plants.map((p) => p.id));
   const next = tasks
-    .filter((t) => ids.has(t.plantId))
+    .filter((t) => !t.plantId || ids.has(t.plantId))
     .map((t) => ({
       ...t,
       plant: plants.find((p) => p.id === t.plantId)?.name ?? t.plant,
@@ -669,19 +594,55 @@ function sanitizePlant(value: Plant, index: number) {
 
 function journalFrom(raw: unknown, index: number): JournalEntry {
   const x = (raw ?? {}) as Record<string, unknown>;
+  const createdAt =
+    typeof x.createdAt === "string" && !Number.isNaN(Date.parse(x.createdAt))
+      ? x.createdAt
+      : new Date().toISOString();
+  const kind: JournalKind =
+    x.kind === "diagnosis" || typeof x.diagnosis === "string"
+      ? "diagnosis"
+      : "moment";
+  const selected = Array.isArray(x.symptoms)
+    ? x.symptoms
+        .map((value) => clipped(value, 80))
+        .filter((value) => symptoms.includes(value))
+        .slice(0, symptoms.length)
+    : [];
+  const followUpAt =
+    typeof x.followUpAt === "string" && !Number.isNaN(Date.parse(x.followUpAt))
+      ? x.followUpAt
+      : undefined;
   return {
     id: clipped(x.id, 120, `journal-${index}`),
-    date: clipped(x.date, 80, germanDate(new Date().toISOString())),
-    title: clipped(x.title, 140, "Kleiner Gartenmoment"),
+    date: clipped(x.date, 80, germanDate(createdAt)),
+    createdAt,
+    title: clipped(
+      x.title,
+      140,
+      kind === "diagnosis" ? "Pflanzen-Check" : "Kleiner Gartenmoment",
+    ),
     note: clipped(
       x.note,
       4_000,
-      "Heute habe ich meinen Pflanzen etwas Zeit geschenkt.",
+      kind === "diagnosis"
+        ? "Keine eigene Notiz ergänzt."
+        : "Heute habe ich meinen Pflanzen etwas Zeit geschenkt.",
     ),
     plant: clipped(x.plant, 120, "Mein Garten"),
     plantId:
       typeof x.plantId === "string" ? clipped(x.plantId, 120) : undefined,
     image: safeImage(x.image) || undefined,
+    kind,
+    symptoms: selected.length ? selected : undefined,
+    diagnosis:
+      kind === "diagnosis" ? clipped(x.diagnosis, 12_000) || undefined : undefined,
+    mediaType:
+      x.mediaType === "video"
+        ? "video"
+        : x.mediaType === "photo"
+          ? "photo"
+          : undefined,
+    followUpAt,
   };
 }
 
@@ -809,16 +770,47 @@ function snapshotFromValues(raw: Record<string, unknown>): LocalSnapshot {
 }
 
 function readStoredSnapshot() {
-  const current = localStorage.getItem(STORAGE_KEY);
-  if (current) {
+  const candidates = [
+    localStorage.getItem(STORAGE_KEY),
+    localStorage.getItem(STORAGE_BACKUP_KEY),
+    localStorage.getItem(PREVIOUS_STORAGE_KEY),
+    localStorage.getItem(PREVIOUS_STORAGE_BACKUP_KEY),
+  ];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
     try {
-      const parsed = JSON.parse(current) as Record<string, unknown>;
+      const parsed = JSON.parse(candidate) as Record<string, unknown>;
       if (parsed && typeof parsed === "object")
         return snapshotFromValues(parsed);
     } catch {
-      // A damaged current snapshot is ignored; legacy keys are tried below.
+      // Try the next snapshot or legacy store when one local copy is damaged.
     }
   }
+  const legacyKeys = [
+    "garden-companion-plants",
+    "garden-companion-tasks",
+    "garden-companion-journal",
+    "garden-companion-notifications",
+    "garden-companion-location",
+    "garden-companion-theme",
+    "garden-companion-weather",
+  ];
+  const hasLegacyData = legacyKeys.some(
+    (key) => localStorage.getItem(key) !== null,
+  );
+  if (!hasLegacyData)
+    return snapshotFromValues({
+      version: STORAGE_VERSION,
+      savedAt: new Date().toISOString(),
+      plants: defaultPlants(),
+      tasks: [],
+      journal: defaultJournalEntries(),
+      notifications: true,
+      location: "Wiesbaden",
+      theme: "light",
+      weather: null,
+    });
+
   const legacyRaw: Record<string, unknown> = {
     plants: safeParse(localStorage.getItem("garden-companion-plants"), []),
     tasks: safeParse(localStorage.getItem("garden-companion-tasks"), []),
@@ -1144,26 +1136,35 @@ function defaultPlants(): Plant[] {
   ];
 }
 
-export default function Home() {
-  const [section, setSection] = useState<Section>("overview");
-  const [plants, setPlants] = useState<Plant[]>(defaultPlants);
-  const [tasks, setTasks] = useState<CareTask[]>([]);
-  const [journal, setJournal] = useState<JournalEntry[]>([
+function defaultJournalEntries(): JournalEntry[] {
+  return [
     {
       id: "welcome",
       date: "18. Juli 2026",
+      createdAt: "2026-07-18T09:00:00.000Z",
       title: "Der erste Eintrag",
       note: "Meine Pflanzen fühlen sich heute besonders wohl. Die Monstera bekommt ein neues Blatt.",
       plant: "Mein Garten",
+      kind: "moment",
     },
     {
       id: "lavender",
       date: "14. Juli 2026",
+      createdAt: "2026-07-14T09:00:00.000Z",
       title: "Lavendel blüht",
       note: "Die ersten Blüten öffnen sich – ein kleiner Sommermoment auf der Terrasse.",
       plant: "Lavendel",
+      plantId: "lavender",
+      kind: "moment",
     },
-  ]);
+  ];
+}
+
+export default function Home() {
+  const [section, setSection] = useState<Section>("overview");
+  const [plants, setPlants] = useState<Plant[]>(defaultPlants);
+  const [tasks, setTasks] = useState<CareTask[]>([]);
+  const [journal, setJournal] = useState<JournalEntry[]>(defaultJournalEntries);
   const [hydrated, setHydrated] = useState(false);
   const [toast, setToast] = useState("");
   const [showAdd, setShowAdd] = useState(false);
@@ -1190,10 +1191,17 @@ export default function Home() {
   const [analysisMedia, setAnalysisMedia] = useState<
     "photo" | "video" | "none"
   >("none");
+  const [analysisImage, setAnalysisImage] = useState("");
+  const [diagnosisNote, setDiagnosisNote] = useState("");
+  const [diagnosisSavedId, setDiagnosisSavedId] = useState("");
   const [adviceTab, setAdviceTab] = useState<AdviceTab>("companions");
   const [note, setNote] = useState("");
   const [journalPhoto, setJournalPhoto] = useState("");
   const [journalPlant, setJournalPlant] = useState("");
+  const [journalFilter, setJournalFilter] = useState<JournalFilter>("all");
+  const [journalPlantFilter, setJournalPlantFilter] = useState("");
+  const [legalView, setLegalView] = useState<LegalView>(null);
+  const [feedbackMessage, setFeedbackMessage] = useState("");
   const [calendarDate, setCalendarDate] = useState(keyOf(new Date()));
   const [dataStatus, setDataStatus] = useState("");
   const [storageWarning, setStorageWarning] = useState("");
@@ -1275,6 +1283,8 @@ export default function Home() {
         if (!active) return;
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(prepared));
+          localStorage.removeItem(PREVIOUS_STORAGE_KEY);
+          localStorage.removeItem(PREVIOUS_STORAGE_BACKUP_KEY);
           [
             "garden-companion-plants",
             "garden-companion-tasks",
@@ -1329,16 +1339,17 @@ export default function Home() {
     };
   }, []);
   useEffect(() => {
-    if (!showAdd && !selected) return;
+    if (!showAdd && !selected && !legalView) return;
     const handler = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       setShowAdd(false);
       setSelected(null);
       setDraft(null);
+      setLegalView(null);
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [showAdd, selected]);
+  }, [showAdd, selected, legalView]);
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(""), 3400);
@@ -1395,6 +1406,44 @@ export default function Home() {
       }))
       .filter((group) => group.names.length > 0);
   }, [plants]);
+  const currentDiagnosisPlant = useMemo(
+    () =>
+      plants.find(
+        (plant) => plantNameKey(plant.name) === plantNameKey(diagnosisPlant),
+      ),
+    [plants, diagnosisPlant],
+  );
+  const newPlantProfile = useMemo(
+    () => findCuratedPlantProfile(newPlant.name),
+    [newPlant.name],
+  );
+  const draftProfile: PlantProfile | null = draft
+    ? getPlantProfile(draft.name, draft.category)
+    : null;
+  const diagnosisEntries = useMemo(
+    () => journal.filter((entry) => entry.kind === "diagnosis"),
+    [journal],
+  );
+  const visibleJournal = useMemo(
+    () =>
+      journal.filter((entry) => {
+        const kindMatches =
+          journalFilter === "all" ||
+          (journalFilter === "diagnosis" && entry.kind === "diagnosis") ||
+          (journalFilter === "moments" && entry.kind === "moment");
+        const plantMatches =
+          !journalPlantFilter ||
+          entry.plantId === journalPlantFilter ||
+          (!entry.plantId &&
+            plantNameKey(entry.plant) ===
+              plantNameKey(
+                plants.find((plant) => plant.id === journalPlantFilter)?.name ??
+                  "",
+              ));
+        return kindMatches && plantMatches;
+      }),
+    [journal, journalFilter, journalPlantFilter, plants],
+  );
   const month = new Date();
   month.setDate(1);
   const monthDays = new Date(
@@ -1504,6 +1553,14 @@ export default function Home() {
       throw error;
     }
   }
+  function clearDiagnosisResult() {
+    setDiagnosis("");
+    setDiagnosisError("");
+    setAnalysisMedia("none");
+    setAnalysisImage("");
+    setDiagnosisNote("");
+    setDiagnosisSavedId("");
+  }
   function clearVideoSelection() {
     if (videoObjectUrlRef.current)
       URL.revokeObjectURL(videoObjectUrlRef.current);
@@ -1538,9 +1595,7 @@ export default function Home() {
       setVideoDuration(duration);
       setMediaMode("video");
       setPhoto("");
-      setDiagnosis("");
-      setDiagnosisError("");
-      setAnalysisMedia("none");
+      clearDiagnosisResult();
       setCheckResult([]);
       setSection("check");
       tell(
@@ -1704,7 +1759,9 @@ export default function Home() {
         Number(newPlant.fertilizer) || fertilizerDefault(c),
       ),
       nextWaterAt: iso(),
-      nextFertilizeAt: iso(14),
+      nextFertilizeAt: iso(
+        Math.max(7, Number(newPlant.fertilizer) || fertilizerDefault(c)),
+      ),
       addedAt: new Date().toISOString(),
       notes: clipped(newPlant.notes, 2_000),
       image: "/assets/hero-monstera.png",
@@ -1814,10 +1871,8 @@ export default function Home() {
       clearVideoSelection();
       setMediaMode("photo");
       setPhoto(await readPhoto(file));
-      setDiagnosis("");
-      setDiagnosisError("");
+      clearDiagnosisResult();
       setCheckResult([]);
-      setAnalysisMedia("none");
       setSection("check");
       tell("Foto geöffnet. Die Foto-KI kann es jetzt auswerten.");
     } catch (e) {
@@ -1875,9 +1930,13 @@ export default function Home() {
     setDiagnosisBusy(true);
     setDiagnosisError("");
     setDiagnosis("");
+    setAnalysisImage("");
+    setDiagnosisSavedId("");
     try {
-      setDiagnosis(await sendDiagnosis({ image: photo }, "photo"));
+      const result = await sendDiagnosis({ image: photo }, "photo");
+      setDiagnosis(result);
       setAnalysisMedia("photo");
+      setAnalysisImage(photo);
       tell("Die Foto-KI hat dein Pflanzenfoto ausgewertet.");
     } catch (e) {
       setDiagnosisError(
@@ -1900,10 +1959,14 @@ export default function Home() {
     setDiagnosisBusy(true);
     setDiagnosisError("");
     setDiagnosis("");
+    setAnalysisImage("");
+    setDiagnosisSavedId("");
     try {
       const frames = await extractVideoFrames(file);
-      setDiagnosis(await sendDiagnosis({ images: frames }, "video"));
+      const result = await sendDiagnosis({ images: frames }, "video");
+      setDiagnosis(result);
       setAnalysisMedia("video");
+      setAnalysisImage(frames[Math.floor(frames.length / 2)] ?? frames[0] ?? "");
       tell("Der Kurzvideo-Scan hat sechs Einzelbilder ausgewertet.");
     } catch (e) {
       setDiagnosisError(
@@ -1954,11 +2017,167 @@ export default function Home() {
           ],
     );
   }
+  function saveDiagnosisToJournal(scheduleFollowUp = false) {
+    if (!diagnosis || analysisMedia === "none") {
+      tell("Bitte zuerst eine Foto- oder Videoanalyse durchführen.");
+      return;
+    }
+    const now = new Date();
+    const entryId = diagnosisSavedId || `diagnosis-${Date.now()}`;
+    const followUpAt = scheduleFollowUp ? iso(7) : undefined;
+    const plantLabel =
+      currentDiagnosisPlant?.name ||
+      clipped(diagnosisPlant, 120, "Unbekannte Pflanze");
+    const entry: JournalEntry = {
+      id: entryId,
+      date: germanDate(now.toISOString()),
+      createdAt: now.toISOString(),
+      title: `Pflanzen-Check: ${plantLabel}`,
+      note: clipped(diagnosisNote, 4_000, "Keine eigene Notiz ergänzt."),
+      plant: plantLabel,
+      plantId: currentDiagnosisPlant?.id,
+      image: analysisImage || undefined,
+      kind: "diagnosis",
+      symptoms: selectedSymptoms.length ? [...selectedSymptoms] : undefined,
+      diagnosis: clipped(diagnosis, 12_000),
+      mediaType: analysisMedia,
+      followUpAt,
+    };
+
+    setJournal((current) => {
+      const previous = current.find((item) => item.id === entryId);
+      const nextEntry = previous
+        ? {
+            ...previous,
+            ...entry,
+            createdAt: previous.createdAt,
+            date: previous.date,
+            followUpAt: followUpAt ?? previous.followUpAt,
+          }
+        : entry;
+      return [
+        nextEntry,
+        ...current.filter((item) => item.id !== entryId),
+      ].slice(0, MAX_JOURNAL_ENTRIES);
+    });
+    setDiagnosisSavedId(entryId);
+
+    if (scheduleFollowUp) {
+      const taskId = `followup-${entryId}`;
+      setTasks((current) => {
+        const task: CareTask = {
+          id: taskId,
+          plantId: currentDiagnosisPlant?.id ?? "",
+          plant: plantLabel,
+          action: "Pflanzen-Check wiederholen",
+          type: "inspect",
+          dueAt: followUpAt ?? iso(7),
+          recurring: false,
+          done: false,
+          sourceEntryId: entryId,
+        };
+        return [
+          task,
+          ...current.filter((item) => item.id !== taskId),
+        ].slice(0, MAX_TASKS);
+      });
+      tell("Diagnose gespeichert und erneute Prüfung in 7 Tagen geplant.");
+    } else {
+      tell(
+        diagnosisSavedId
+          ? "Der Diagnose-Eintrag wurde aktualisiert."
+          : "Die Diagnose wurde im Journal gespeichert.",
+      );
+    }
+  }
+  function openDiagnosisHistory() {
+    setJournalFilter("diagnosis");
+    setJournalPlantFilter(currentDiagnosisPlant?.id ?? "");
+    setSection("journal");
+  }
+  function repeatDiagnosis(entry: JournalEntry) {
+    clearVideoSelection();
+    setPhoto("");
+    setMediaMode("photo");
+    clearDiagnosisResult();
+    setDiagnosisPlant(entry.plantId ? entry.plant : entry.plant || "");
+    setSelectedSymptoms(entry.symptoms ? [...entry.symptoms] : []);
+    setCheckResult([]);
+    setSection("check");
+    tell("Verlauf übernommen. Füge jetzt eine neue Aufnahme für den Vergleich hinzu.");
+  }
+  function updateNewPlantName(value: string) {
+    const match = findCuratedPlantProfile(value);
+    setNewPlant((current) =>
+      match
+        ? {
+            ...current,
+            name: value,
+            category: match.category,
+            light: match.light,
+            water: String(match.waterInterval),
+            fertilizer: String(match.fertilizerInterval),
+          }
+        : { ...current, name: value },
+    );
+  }
+  function applyNewPlantProfile() {
+    if (!newPlantProfile) return;
+    setNewPlant((current) => ({
+      ...current,
+      category: newPlantProfile.category,
+      light: newPlantProfile.light,
+      water: String(newPlantProfile.waterInterval),
+      fertilizer: String(newPlantProfile.fertilizerInterval),
+    }));
+    tell(`Pflegeprofil für ${newPlantProfile.name} übernommen.`);
+  }
+  function applyDraftProfile() {
+    if (!draft || !draftProfile) return;
+    setDraft({
+      ...draft,
+      category: draftProfile.category,
+      light: draftProfile.light,
+      waterInterval: draftProfile.waterInterval,
+      fertilizerInterval: draftProfile.fertilizerInterval,
+    });
+    tell(`Pflege-Startwerte für ${draftProfile.name} übernommen.`);
+  }
+  async function copyFeedback() {
+    const message = clipped(feedbackMessage, 3_000);
+    if (!message) {
+      tell("Bitte zuerst dein Feedback eintragen.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(
+        `Feedback zu Garden Companion V1.1\n\n${message}`,
+      );
+      tell("Feedback-Text wurde kopiert. Es wurden keine Fotos angehängt.");
+    } catch {
+      tell("Kopieren war nicht möglich. Markiere den Text bitte manuell.");
+    }
+  }
+  function openFeedbackEmail() {
+    const message = clipped(feedbackMessage, 3_000);
+    if (!message) {
+      tell("Bitte zuerst dein Feedback eintragen.");
+      return;
+    }
+    const subject = encodeURIComponent("Feedback zu Garden Companion V1.1");
+    const body = encodeURIComponent(
+      `${message}\n\nHinweis: Garden Companion hat diesem Entwurf keine Pflanzenfotos oder Journal-Daten beigefügt.`,
+    );
+    window.location.href = `mailto:salman.marzouka@outlook.de?subject=${subject}&body=${body}`;
+    tell("Ein E-Mail-Entwurf wurde vorbereitet; gesendet wird erst durch dich.");
+  }
   function journalSave() {
     const p = plants.find((x) => x.id === journalPlant);
+    const createdAt = new Date().toISOString();
     const entry: JournalEntry = {
       id: `${Date.now()}`,
-      date: germanDate(new Date().toISOString()),
+      date: germanDate(createdAt),
+      createdAt,
       title: journalPhoto ? "Neuer Pflanzenmoment" : "Kleiner Gartenmoment",
       note: clipped(
         note,
@@ -1968,6 +2187,7 @@ export default function Home() {
       plant: p?.name ?? "Mein Garten",
       plantId: p?.id,
       image: journalPhoto || undefined,
+      kind: "moment",
     };
     setJournal((current) => [entry, ...current].slice(0, MAX_JOURNAL_ENTRIES));
     setNote("");
@@ -1980,7 +2200,11 @@ export default function Home() {
       return;
     void deleteStoredImage(`journal:${entry.id}`);
     setJournal((current) => current.filter((item) => item.id !== entry.id));
-    tell("Der Journal-Eintrag wurde gelöscht.");
+    setTasks((current) =>
+      current.filter((task) => task.sourceEntryId !== entry.id),
+    );
+    if (diagnosisSavedId === entry.id) setDiagnosisSavedId("");
+    tell("Der Journal-Eintrag und eine mögliche Folgeprüfung wurden gelöscht.");
   }
   function exportData() {
     const payload = {
@@ -2012,7 +2236,7 @@ export default function Home() {
     const file = event.target.files?.[0];
     if (!file) return;
     if (file.size > MAX_IMPORT_BYTES) {
-      tell("Die Backup-Datei ist zu groß. Bitte maximal 2,5 MB importieren.");
+      tell("Die Backup-Datei ist zu groß. Bitte maximal 50 MB importieren.");
       event.target.value = "";
       return;
     }
@@ -2075,15 +2299,10 @@ export default function Home() {
     void clearStoredImages();
     setPlants(ps);
     setTasks(syncTasks(ps, []));
-    setJournal([
-      {
-        id: "welcome",
-        date: germanDate(new Date().toISOString()),
-        title: "Der erste Eintrag",
-        note: "Meine Pflanzen fühlen sich heute besonders wohl.",
-        plant: "Mein Garten",
-      },
-    ]);
+    setJournal(defaultJournalEntries());
+    setJournalFilter("all");
+    setJournalPlantFilter("");
+    clearDiagnosisResult();
     setWeather(null);
     setDataStatus("Beispielgarten wiederhergestellt.");
     tell("Der Beispielgarten ist wieder da.");
@@ -2098,6 +2317,8 @@ export default function Home() {
     [
       STORAGE_KEY,
       STORAGE_BACKUP_KEY,
+      PREVIOUS_STORAGE_KEY,
+      PREVIOUS_STORAGE_BACKUP_KEY,
       "garden-companion-plants",
       "garden-companion-tasks",
       "garden-companion-journal",
@@ -2110,6 +2331,11 @@ export default function Home() {
     setPlants([]);
     setTasks([]);
     setJournal([]);
+    setJournalFilter("all");
+    setJournalPlantFilter("");
+    clearDiagnosisResult();
+    clearVideoSelection();
+    setPhoto("");
     setWeather(null);
     setLocation("Wiesbaden");
     setNotifications(true);
@@ -2635,7 +2861,12 @@ export default function Home() {
                       <div className="library-card-body">
                         <div className="library-card-title">
                           <div>
-                            <span className="category-label">{p.category}</span>
+                            <div className="library-label-row">
+                              <span className="category-label">{p.category}</span>
+                              {findCuratedPlantProfile(p.name) && (
+                                <span className="profile-mini-badge">Pflegeprofil</span>
+                              )}
+                            </div>
                             <h2>{p.name}</h2>
                           </div>
                           <button
@@ -2989,7 +3220,10 @@ export default function Home() {
                       role="tab"
                       aria-selected={mediaMode === "photo"}
                       className={mediaMode === "photo" ? "active" : ""}
-                      onClick={() => setMediaMode("photo")}
+                      onClick={() => {
+                        setMediaMode("photo");
+                        clearDiagnosisResult();
+                      }}
                     >
                       <Icon name="camera" size={17} /> Fotoanalyse
                     </button>
@@ -2998,7 +3232,10 @@ export default function Home() {
                       role="tab"
                       aria-selected={mediaMode === "video"}
                       className={mediaMode === "video" ? "active" : ""}
-                      onClick={() => setMediaMode("video")}
+                      onClick={() => {
+                        setMediaMode("video");
+                        clearDiagnosisResult();
+                      }}
                     >
                       <Icon name="video" size={17} /> Kurzvideo-Scan
                     </button>
@@ -3084,7 +3321,7 @@ export default function Home() {
                             className="icon-button"
                             onClick={() => {
                               setPhoto("");
-                              setDiagnosis("");
+                              clearDiagnosisResult();
                             }}
                             aria-label="Foto entfernen"
                           >
@@ -3148,7 +3385,10 @@ export default function Home() {
                       Pflanze, wenn bekannt
                       <select
                         value={diagnosisPlant}
-                        onChange={(e) => setDiagnosisPlant(e.target.value)}
+                        onChange={(e) => {
+                          setDiagnosisPlant(e.target.value);
+                          clearDiagnosisResult();
+                        }}
                       >
                         <option value="">Nicht ausgewählt</option>
                         {plants.length > 0 && (
@@ -3191,6 +3431,7 @@ export default function Home() {
                                 : [...x, s],
                             );
                             setCheckResult([]);
+                            clearDiagnosisResult();
                           }}
                         >
                           {s}
@@ -3243,11 +3484,52 @@ export default function Home() {
                           </div>
                         </div>
                         <div className="ai-result-text">{diagnosis}</div>
+                        <label className="diagnosis-note-field">
+                          Eigene Beobachtung <span className="optional">optional</span>
+                          <textarea
+                            rows={3}
+                            maxLength={4000}
+                            value={diagnosisNote}
+                            onChange={(e) => setDiagnosisNote(e.target.value)}
+                            placeholder="Zum Beispiel: Pflanze umgestellt, weniger gegossen oder Schädlinge entfernt …"
+                          />
+                        </label>
+                        <div className="diagnosis-result-actions">
+                          <button
+                            type="button"
+                            className="button button-primary"
+                            onClick={() => saveDiagnosisToJournal(false)}
+                          >
+                            <Icon name="journal" size={17} />
+                            {diagnosisSavedId ? "Journal aktualisieren" : "Im Journal speichern"}
+                          </button>
+                          <button
+                            type="button"
+                            className="button button-outline"
+                            onClick={() => saveDiagnosisToJournal(true)}
+                          >
+                            <Icon name="calendar" size={17} /> In 7 Tagen erneut prüfen
+                          </button>
+                          {diagnosisSavedId && (
+                            <button
+                              type="button"
+                              className="text-link diagnosis-history-link"
+                              onClick={openDiagnosisHistory}
+                            >
+                              Verlauf ansehen <Icon name="arrow" size={16} />
+                            </button>
+                          )}
+                        </div>
+                        {diagnosisSavedId && (
+                          <p className="saved-diagnosis-note" role="status">
+                            <Icon name="check" size={15} /> Diese Einschätzung ist im lokalen Journal gespeichert.
+                          </p>
+                        )}
                         <small>
-                          Bitte die Einschätzung mit deiner eigenen Beobachtung
-                          abgleichen. Bei starkem Befall, giftigen Pflanzen oder
-                          schneller Verschlechterung bitte eine Gärtnerei
-                          fragen.
+                          Die KI liefert nur eine vorsichtige Orientierung. Bitte
+                          gleiche sie mit deiner Beobachtung ab. Bei starkem Befall,
+                          giftigen Pflanzen oder schneller Verschlechterung hilft
+                          eine Gärtnerei oder fachkundige Beratung.
                         </small>
                       </div>
                     )}
@@ -3298,8 +3580,8 @@ export default function Home() {
                       <strong>Datensparsam</strong>
                       <p>
                         {mediaMode === "video"
-                          ? "Das Originalvideo bleibt im Browser. Nur sechs verkleinerte Einzelbilder werden für diese Analyse an das geschützte Backend übertragen und nicht in deinem Journal gespeichert."
-                          : "Das Bild wird nur für diese Analyse an das geschützte Backend übertragen und nicht in deinem Journal gespeichert. Vor der Übertragung wird es im Browser verkleinert."}
+                          ? "Das Originalvideo bleibt im Browser. Für die Analyse werden sechs verkleinerte Einzelbilder übertragen. Erst wenn du „Im Journal speichern“ auswählst, bleibt ein repräsentatives Einzelbild lokal im Browser erhalten."
+                          : "Das verkleinerte Bild wird erst beim Start der Analyse übertragen. Im Journal bleibt es nur dann lokal erhalten, wenn du das Speichern ausdrücklich auswählst."}
                       </p>
                     </div>
                   </div>
@@ -3501,25 +3783,119 @@ export default function Home() {
                       Im Journal speichern <Icon name="arrow" size={17} />
                     </button>
                   </div>
+                  <div className="diagnosis-compose-hint">
+                    <Icon name="sparkle" size={17} />
+                    <span>
+                      KI-Einschätzungen speicherst du nach der Analyse direkt im
+                      Pflanzen-Check – inklusive Verlauf und optionaler
+                      Nachprüfung.
+                    </span>
+                    <button type="button" onClick={() => setSection("check")}>
+                      Check öffnen
+                    </button>
+                  </div>
                 </div>
                 <div className="journal-stream">
                   <div className="stream-title">
                     <div>
-                      <p className="eyebrow">DEINE ERINNERUNGEN</p>
+                      <p className="eyebrow">DEINE ERINNERUNGEN & VERLÄUFE</p>
                       <h2>Dein Pflanzenweg</h2>
                     </div>
-                    <span>{journal.length} Einträge</span>
+                    <span>
+                      {visibleJournal.length} von {journal.length} Einträgen
+                    </span>
                   </div>
-                  {journal.map((j) => (
-                    <article className="journal-entry" key={j.id}>
+                  <div className="diagnosis-summary-card paper-card">
+                    <span className="heading-icon sage-icon">
+                      <Icon name="clipboard" size={20} />
+                    </span>
+                    <div>
+                      <strong>{diagnosisEntries.length} Diagnose-Verläufe</strong>
+                      <p>
+                        Beobachtung, KI-Einschätzung und Folgeprüfung bleiben
+                        gemeinsam nachvollziehbar.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="button button-soft small-button"
+                      onClick={() => setJournalFilter("diagnosis")}
+                    >
+                      Nur Diagnosen
+                    </button>
+                  </div>
+                  <div className="journal-filter-bar" aria-label="Journal filtern">
+                    <div className="journal-filter-tabs" role="tablist">
+                      {(
+                        [
+                          ["all", "Alle"],
+                          ["diagnosis", "Diagnosen"],
+                          ["moments", "Momente"],
+                        ] as Array<[JournalFilter, string]>
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          role="tab"
+                          aria-selected={journalFilter === id}
+                          className={journalFilter === id ? "active" : ""}
+                          onClick={() => setJournalFilter(id)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <label>
+                      <Icon name="plant" size={16} />
+                      <select
+                        value={journalPlantFilter}
+                        onChange={(e) => setJournalPlantFilter(e.target.value)}
+                        aria-label="Nach Pflanze filtern"
+                      >
+                        <option value="">Alle Pflanzen</option>
+                        {plants.map((plant) => (
+                          <option key={`journal-filter-${plant.id}`} value={plant.id}>
+                            {plant.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  {visibleJournal.map((j) => (
+                    <article
+                      className={`journal-entry ${j.kind === "diagnosis" ? "diagnosis-entry" : ""}`}
+                      key={j.id}
+                    >
                       <div className="timeline-dot" />
                       <div className="entry-date">{j.date}</div>
                       <div className="entry-card paper-card">
-                        {j.image && <img src={j.image} alt="Pflanzenmoment" />}
+                        {j.image && (
+                          <img
+                            src={j.image}
+                            alt={
+                              j.kind === "diagnosis"
+                                ? `Aufnahme zur Einschätzung von ${j.plant}`
+                                : "Pflanzenmoment"
+                            }
+                          />
+                        )}
                         <div className="entry-body">
                           <div className="entry-heading">
                             <div>
-                              <span className="category-label">{j.plant}</span>
+                              <div className="entry-label-row">
+                                <span className="category-label">{j.plant}</span>
+                                {j.kind === "diagnosis" && (
+                                  <span className="diagnosis-badge">
+                                    <Icon
+                                      name={j.mediaType === "video" ? "video" : "camera"}
+                                      size={13}
+                                    />
+                                    {j.mediaType === "video"
+                                      ? "Videoanalyse"
+                                      : "Fotoanalyse"}
+                                  </span>
+                                )}
+                              </div>
                               <h3>{j.title}</h3>
                             </div>
                             <button
@@ -3530,14 +3906,91 @@ export default function Home() {
                               <Icon name="close" size={17} />
                             </button>
                           </div>
-                          <p>{j.note}</p>
+                          {j.kind === "diagnosis" ? (
+                            <>
+                              {j.symptoms && j.symptoms.length > 0 && (
+                                <div className="entry-symptoms" aria-label="Ausgewählte Symptome">
+                                  {j.symptoms.map((symptom) => (
+                                    <span key={`${j.id}-${symptom}`}>{symptom}</span>
+                                  ))}
+                                </div>
+                              )}
+                              <div className="entry-diagnosis-text">
+                                <strong>KI-Einschätzung</strong>
+                                <p>{j.diagnosis}</p>
+                              </div>
+                              <div className="entry-own-note">
+                                <strong>Eigene Beobachtung</strong>
+                                <p>{j.note}</p>
+                              </div>
+                              {j.followUpAt && (
+                                <div className="follow-up-note">
+                                  <Icon name="calendar" size={16} />
+                                  <span>
+                                    Nachprüfung: <strong>{relative(j.followUpAt)}</strong>
+                                  </span>
+                                </div>
+                              )}
+                              <div className="entry-actions">
+                                <button
+                                  type="button"
+                                  className="button button-soft small-button"
+                                  onClick={() => repeatDiagnosis(j)}
+                                >
+                                  <Icon name="refresh" size={16} /> Erneut prüfen
+                                </button>
+                                {j.plantId &&
+                                  plants.some((plant) => plant.id === j.plantId) && (
+                                    <button
+                                      type="button"
+                                      className="button button-outline small-button"
+                                      onClick={() => {
+                                        const plant = plants.find(
+                                          (item) => item.id === j.plantId,
+                                        );
+                                        if (!plant) return;
+                                        setSelected(plant);
+                                        setDraft({ ...plant });
+                                      }}
+                                    >
+                                      <Icon name="plant" size={16} /> Pflanzenakte
+                                    </button>
+                                  )}
+                              </div>
+                            </>
+                          ) : (
+                            <p>{j.note}</p>
+                          )}
                         </div>
                       </div>
                     </article>
                   ))}
+                  {!visibleJournal.length && (
+                    <div className="empty-state journal-empty">
+                      <span>
+                        <Icon name="journal" size={28} />
+                      </span>
+                      <h2>Für diesen Filter gibt es noch keinen Eintrag.</h2>
+                      <p>
+                        Halte einen Pflanzenmoment fest oder speichere die nächste
+                        Foto- oder Videoanalyse im Journal.
+                      </p>
+                      <button
+                        type="button"
+                        className="button button-outline"
+                        onClick={() => {
+                          setJournalFilter("all");
+                          setJournalPlantFilter("");
+                        }}
+                      >
+                        Filter zurücksetzen
+                      </button>
+                    </div>
+                  )}
                 </div>
               </section>
             )}
+
             {section === "settings" && (
               <section className="settings-layout">
                 <div className="settings-card paper-card">
@@ -3713,6 +4166,44 @@ export default function Home() {
                       Alles löschen
                     </button>
                   </div>
+                  <div className="settings-divider" />
+                  <div className="legal-settings-block">
+                    <div className="privacy-heading">
+                      <span className="heading-icon sage-icon">
+                        <Icon name="book" size={18} />
+                      </span>
+                      <div>
+                        <p className="eyebrow">TRANSPARENT & ERREICHBAR</p>
+                        <h2>Rechtliches und Feedback</h2>
+                      </div>
+                    </div>
+                    <div className="legal-link-grid">
+                      <button type="button" onClick={() => setLegalView("privacy")}>
+                        <Icon name="shield" size={18} />
+                        <span>
+                          <strong>Datenschutz</strong>
+                          <small>Lokale Daten, KI und Wetter</small>
+                        </span>
+                        <Icon name="chevron" size={16} />
+                      </button>
+                      <button type="button" onClick={() => setLegalView("imprint")}>
+                        <Icon name="user" size={18} />
+                        <span>
+                          <strong>Impressum</strong>
+                          <small>Anbieter und Kontakt</small>
+                        </span>
+                        <Icon name="chevron" size={16} />
+                      </button>
+                      <button type="button" onClick={() => setLegalView("feedback")}>
+                        <Icon name="journal" size={18} />
+                        <span>
+                          <strong>Feedback geben</strong>
+                          <small>Ohne automatische Fotoübertragung</small>
+                        </span>
+                        <Icon name="chevron" size={16} />
+                      </button>
+                    </div>
+                  </div>
                   <div className="privacy-panel">
                     <div className="privacy-heading">
                       <span className="heading-icon sage-icon">
@@ -3729,19 +4220,29 @@ export default function Home() {
                         grundsätzlich lokal in deinem Browser.
                       </li>
                       <li>
-                        Ein Foto wird nur übertragen, wenn du die Foto-KI
-                        ausdrücklich startest. Es wird nicht automatisch im
-                        Journal gespeichert.
+                        Fotos beziehungsweise sechs verkleinerte Videobilder
+                        werden nur nach deinem ausdrücklichen Start über das
+                        Garden-Backend an OpenAI übertragen. Das Originalvideo
+                        bleibt im Browser.
                       </li>
                       <li>
-                        Für Wetterdaten wird dein eingegebener Ort an Open-Meteo
-                        gesendet; GPS wird nicht verwendet.
+                        Ein Analysebild bleibt nur dann lokal im Journal, wenn du
+                        „Im Journal speichern“ auswählst. Für Wetterdaten wird der
+                        eingegebene Ort an Open-Meteo gesendet; GPS wird nicht
+                        verwendet.
                       </li>
                       <li>
                         Export, Import und „Alles löschen“ geben dir die
                         Kontrolle über deine lokalen Daten.
                       </li>
                     </ul>
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => setLegalView("privacy")}
+                    >
+                      Ausführliche Datenschutzhinweise <Icon name="arrow" size={16} />
+                    </button>
                   </div>
                 </div>
                 <aside className="settings-note">
@@ -3760,6 +4261,20 @@ export default function Home() {
           </>
         )}
       </main>
+      <footer className="app-footer">
+        <span>Garden Companion V1.1 · lokale Netlify-Version</span>
+        <nav aria-label="Rechtliche Hinweise">
+          <button type="button" onClick={() => setLegalView("privacy")}>
+            Datenschutz
+          </button>
+          <button type="button" onClick={() => setLegalView("imprint")}>
+            Impressum
+          </button>
+          <button type="button" onClick={() => setLegalView("feedback")}>
+            Feedback
+          </button>
+        </nav>
+      </footer>
       <nav className="mobile-nav" aria-label="Mobile Navigation">
         {nav.map((item) => (
           <button
@@ -3813,11 +4328,17 @@ export default function Home() {
                     required
                     maxLength={120}
                     value={newPlant.name}
-                    onChange={(e) =>
-                      setNewPlant({ ...newPlant, name: e.target.value })
-                    }
+                    list="garden-plant-names"
+                    onChange={(e) => updateNewPlantName(e.target.value)}
                     placeholder="z. B. Zitronenbaum"
                   />
+                  <datalist id="garden-plant-names">
+                    {plantCatalog.flatMap((group) =>
+                      group.names.map((name) => (
+                        <option key={`plant-name-${name}`} value={name} />
+                      )),
+                    )}
+                  </datalist>
                 </label>
                 <label>
                   Kategorie
@@ -3825,11 +4346,13 @@ export default function Home() {
                     value={newPlant.category}
                     onChange={(e) => {
                       const c = e.target.value as Category;
+                      const profile = getPlantProfile("", c);
                       setNewPlant({
                         ...newPlant,
                         category: c,
-                        water: String(waterDefault(c)),
-                        fertilizer: String(fertilizerDefault(c)),
+                        light: profile.light,
+                        water: String(profile.waterInterval),
+                        fertilizer: String(profile.fertilizerInterval),
                       });
                     }}
                   >
@@ -3890,6 +4413,44 @@ export default function Home() {
                   />
                 </label>
               </div>
+              {newPlantProfile && (
+                <div className="profile-preview" role="status">
+                  <div className="profile-preview-heading">
+                    <span className="heading-icon sage-icon">
+                      <Icon name="leaf" size={18} />
+                    </span>
+                    <div>
+                      <p className="eyebrow">PFLEGEPROFIL ERKANNT</p>
+                      <strong>{newPlantProfile.name}</strong>
+                    </div>
+                    <button
+                      type="button"
+                      className="button button-soft small-button"
+                      onClick={applyNewPlantProfile}
+                    >
+                      Startwerte übernehmen
+                    </button>
+                  </div>
+                  <div className="profile-facts">
+                    <span>
+                      <Icon name="sun" size={16} /> {newPlantProfile.light}
+                    </span>
+                    <span>
+                      <Icon name="water" size={16} /> Gießen etwa alle {newPlantProfile.waterInterval} Tage
+                    </span>
+                    <span>
+                      <Icon name="leaf" size={16} /> Düngen etwa alle {newPlantProfile.fertilizerInterval} Tage
+                    </span>
+                  </div>
+                  <p>
+                    <strong>Geeigneter Platz:</strong> {newPlantProfile.place}
+                  </p>
+                  <p className="profile-adjust-note">
+                    Startwerte sind keine starren Regeln: Jahreszeit, Topfgröße,
+                    Erde und Raumklima können den tatsächlichen Bedarf verändern.
+                  </p>
+                </div>
+              )}
               <label>
                 Notiz
                 <textarea
@@ -4024,6 +4585,56 @@ export default function Home() {
                     />
                   </label>
                 </div>
+                {draftProfile && (
+                  <div className="profile-detail-card">
+                    <div className="profile-detail-heading">
+                      <div>
+                        <p className="eyebrow">
+                          {draftProfile.source === "curated"
+                            ? "PFLANZENSPEZIFISCHES PROFIL"
+                            : "KATEGORIE-STARTPROFIL"}
+                        </p>
+                        <h3>Pflegewissen für {draftProfile.name}</h3>
+                      </div>
+                      <button
+                        type="button"
+                        className="button button-soft small-button"
+                        onClick={applyDraftProfile}
+                      >
+                        Startwerte übernehmen
+                      </button>
+                    </div>
+                    <div className="profile-facts compact">
+                      <span>
+                        <Icon name="sun" size={15} /> {draftProfile.light}
+                      </span>
+                      <span>
+                        <Icon name="water" size={15} /> alle {draftProfile.waterInterval} Tage
+                      </span>
+                      <span>
+                        <Icon name="leaf" size={15} /> Dünger alle {draftProfile.fertilizerInterval} Tage
+                      </span>
+                    </div>
+                    <dl className="profile-knowledge">
+                      <div>
+                        <dt>Standort</dt>
+                        <dd>{draftProfile.place}</dd>
+                      </div>
+                      <div>
+                        <dt>Winter</dt>
+                        <dd>{draftProfile.winter}</dd>
+                      </div>
+                      <div>
+                        <dt>Typische Probleme</dt>
+                        <dd>{draftProfile.problems.join(" · ")}</dd>
+                      </div>
+                      <div>
+                        <dt>Pflegehinweise</dt>
+                        <dd>{draftProfile.tips.join(" ")}</dd>
+                      </div>
+                    </dl>
+                  </div>
+                )}
                 <label>
                   Notizen
                   <textarea
@@ -4063,6 +4674,285 @@ export default function Home() {
                 </div>
               </form>
             </div>
+          </section>
+        </div>
+      )}
+      {legalView && (
+        <div
+          className="modal-backdrop legal-backdrop"
+          role="presentation"
+          onMouseDown={(e) => e.target === e.currentTarget && setLegalView(null)}
+        >
+          <section
+            className="add-modal wide-modal legal-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="legal-title"
+          >
+            <div className="modal-header legal-modal-header">
+              <div>
+                <p className="eyebrow">GARDEN COMPANION V1.1</p>
+                <h2 id="legal-title">
+                  {legalView === "privacy"
+                    ? "Datenschutzhinweise"
+                    : legalView === "imprint"
+                      ? "Impressum"
+                      : "Feedback geben"}
+                </h2>
+              </div>
+              <button
+                className="icon-button"
+                onClick={() => setLegalView(null)}
+                aria-label="Schließen"
+              >
+                <Icon name="close" size={21} />
+              </button>
+            </div>
+            {legalView === "privacy" && (
+              <div className="legal-content">
+                <p className="legal-intro">
+                  Garden Companion ist bewusst lokal aufgebaut: Pflanzen,
+                  Pflegeplan, Journal, Diagnoseverlauf und Bilder bleiben
+                  grundsätzlich in diesem Browser. Externe Übertragungen erfolgen
+                  nur für ausdrücklich gestartete Online-Funktionen.
+                </p>
+                <div className="legal-callout">
+                  <Icon name="shield" size={21} />
+                  <div>
+                    <strong>Keine automatische Cloud-Synchronisierung</strong>
+                    <p>
+                      Ohne Export existiert keine geräteübergreifende Kopie deiner
+                      Gartendaten. Löschen im Browser entfernt deshalb auch deinen
+                      einzigen lokalen Stand.
+                    </p>
+                  </div>
+                </div>
+                <div className="legal-section-grid">
+                  <section>
+                    <h3>1. Verantwortlicher</h3>
+                    <p>
+                      Salman Marzouka, Frankfurt am Main, Deutschland<br />
+                      E-Mail: salman.marzouka@outlook.de<br />
+                      Telefon: 0174 7777226
+                    </p>
+                  </section>
+                  <section>
+                    <h3>2. Lokaler Browser-Speicher</h3>
+                    <p>
+                      Pflanzendaten, Aufgaben, Einstellungen und Textinhalte
+                      werden in Local Storage gespeichert. Lokale Fotos liegen
+                      nach Möglichkeit in IndexedDB. Export und Import erfolgen
+                      ausschließlich auf deine Aktion.
+                    </p>
+                  </section>
+                  <section>
+                    <h3>3. Hosting durch Netlify</h3>
+                    <p>
+                      Beim Abruf der Website können für Auslieferung, Sicherheit
+                      und Fehleranalyse technische Zugriffsdaten wie IP-Adresse,
+                      Zeitpunkt, Browser- und Geräteinformationen bei Netlify
+                      verarbeitet werden.
+                    </p>
+                  </section>
+                  <section>
+                    <h3>4. Foto- und Videoanalyse mit OpenAI</h3>
+                    <p>
+                      Erst wenn du „Foto-KI starten“ oder „Kurzvideo analysieren“
+                      auswählst, sendet das Garden-Backend das verkleinerte Foto
+                      beziehungsweise sechs verkleinerte Einzelbilder, den
+                      gewählten Pflanzennamen und Symptome an OpenAI. Das
+                      Originalvideo wird nicht übertragen.
+                    </p>
+                    <p>
+                      Eine Analyse wird nicht automatisch im Journal gespeichert.
+                      Nach ausdrücklichem Speichern bleibt bei Videos nur ein
+                      repräsentatives Einzelbild lokal erhalten. Vor einem
+                      öffentlichen Betrieb müssen API-Vertrag,
+                      Datenverarbeitungsbedingungen und gewünschte
+                      Aufbewahrungseinstellungen geprüft werden.
+                    </p>
+                  </section>
+                  <section>
+                    <h3>5. Wetterdaten mit Open-Meteo</h3>
+                    <p>
+                      Für eine Wetterabfrage wird der von dir eingetragene Ort an
+                      die Geocoding- und Wetter-Schnittstellen von Open-Meteo
+                      übermittelt. Garden Companion fragt keinen GPS-Standort ab.
+                      Für eine gewerbliche Veröffentlichung muss die passende
+                      Open-Meteo-Lizenz beziehungsweise Kundenanbindung geprüft
+                      und eingerichtet werden.
+                    </p>
+                  </section>
+                  <section>
+                    <h3>6. Kein Werbe-Tracking</h3>
+                    <p>
+                      Garden Companion enthält in diesem Projektstand keine
+                      Werbeprofile, keine Social-Media-Pixel und keine eigene
+                      Nutzeranalyse. Technisch notwendige Browser-Speicher dienen
+                      der App-Funktion.
+                    </p>
+                  </section>
+                  <section>
+                    <h3>7. Speicherdauer und Löschen</h3>
+                    <p>
+                      Lokale Daten bleiben erhalten, bis du sie in den
+                      Einstellungen löschst, den Browser-Speicher entfernst oder
+                      die Website-Daten durch den Browser gelöscht werden. Ein
+                      vorheriger Export kann unabhängig davon weiterbestehen.
+                    </p>
+                  </section>
+                  <section>
+                    <h3>8. Kontakt und Rechte</h3>
+                    <p>
+                      Fragen zu extern verarbeiteten Daten kannst du an die oben
+                      genannte E-Mail-Adresse richten. Lokale App-Daten kann der
+                      Betreiber nicht aus der Ferne einsehen, berichtigen oder
+                      löschen, weil sie nicht auf einem Garden-Konto gespeichert
+                      werden.
+                    </p>
+                  </section>
+                </div>
+                <div className="legal-links">
+                  <a
+                    href="https://www.forgecode.de/datenschutz.html"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Zentrale ForgeCode-Datenschutzerklärung
+                  </a>
+                  <a
+                    href="https://openai.com/policies/privacy-policy/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Datenschutz bei OpenAI
+                  </a>
+                  <a
+                    href="https://open-meteo.com/en/terms"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Bedingungen von Open-Meteo
+                  </a>
+                  <a
+                    href="https://www.netlify.com/privacy/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Datenschutz bei Netlify
+                  </a>
+                </div>
+                <p className="legal-version-note">
+                  Stand: 27. Juli 2026. Vor einer breiten gewerblichen
+                  Veröffentlichung sollte die konkrete Einbindung der Anbieter
+                  und der vollständige Rechtstext juristisch geprüft werden.
+                </p>
+              </div>
+            )}
+            {legalView === "imprint" && (
+              <div className="legal-content imprint-content">
+                <p className="legal-intro">
+                  Anbieterkennzeichnung für Garden Companion als Angebot im
+                  ForgeCode-Portfolio.
+                </p>
+                <div className="imprint-card">
+                  <p className="eyebrow">ANBIETER</p>
+                  <h3>Salman Marzouka</h3>
+                  <p>Frankfurt am Main, Deutschland</p>
+                  <p>
+                    E-Mail: <a href="mailto:salman.marzouka@outlook.de">salman.marzouka@outlook.de</a><br />
+                    Telefon: <a href="tel:+491747777226">0174 7777226</a>
+                  </p>
+                  <p>
+                    Die vollständige ladungsfähige Anschrift wird auf berechtigte
+                    Anfrage mitgeteilt.
+                  </p>
+                </div>
+                <section>
+                  <h3>Verantwortlich für Inhalte</h3>
+                  <p>
+                    Verantwortlich gemäß § 18 Abs. 2 MStV: Salman Marzouka,
+                    Frankfurt am Main.
+                  </p>
+                </section>
+                <section>
+                  <h3>Haftungshinweis</h3>
+                  <p>
+                    Die Pflegeprofile und KI-Einschätzungen dienen der
+                    Orientierung. Sie ersetzen keine sichere botanische,
+                    gärtnerische, medizinische oder toxikologische Fachberatung.
+                    Externe Links führen zu Angeboten, auf deren Inhalte der
+                    Betreiber keinen fortlaufenden Einfluss hat.
+                  </p>
+                </section>
+                <section>
+                  <h3>Verbraucherstreitbeilegung</h3>
+                  <p>
+                    Der Anbieter ist nicht bereit oder verpflichtet, an einem
+                    Streitbeilegungsverfahren vor einer
+                    Verbraucherschlichtungsstelle teilzunehmen.
+                  </p>
+                </section>
+                <div className="legal-links">
+                  <a
+                    href="https://www.forgecode.de/impressum.html"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Zentrales ForgeCode-Impressum öffnen
+                  </a>
+                </div>
+                <p className="legal-version-note">Stand: 27. Juli 2026.</p>
+              </div>
+            )}
+            {legalView === "feedback" && (
+              <div className="legal-content feedback-content">
+                <p className="legal-intro">
+                  Beschreibe kurz, was funktioniert, was dich stört oder welches
+                  Alltagsproblem Garden Companion als Nächstes lösen soll.
+                </p>
+                <label>
+                  Dein Feedback
+                  <textarea
+                    autoFocus
+                    rows={8}
+                    maxLength={3000}
+                    value={feedbackMessage}
+                    onChange={(e) => setFeedbackMessage(e.target.value)}
+                    placeholder="Zum Beispiel: Beim Diagnoseverlauf würde mir ein direkter Vorher-Nachher-Vergleich helfen …"
+                  />
+                  <small>{feedbackMessage.length}/3000 Zeichen</small>
+                </label>
+                <div className="legal-callout feedback-safety">
+                  <Icon name="shield" size={21} />
+                  <div>
+                    <strong>Keine Pflanzenfotos im Feedback</strong>
+                    <p>
+                      Garden Companion überträgt hier nichts automatisch. Der
+                      E-Mail-Button öffnet nur einen Textentwurf in deinem
+                      E-Mail-Programm; Journal, Standort und Bilder werden nicht
+                      angehängt.
+                    </p>
+                  </div>
+                </div>
+                <div className="modal-actions feedback-actions">
+                  <button
+                    type="button"
+                    className="button button-outline"
+                    onClick={() => void copyFeedback()}
+                  >
+                    <Icon name="clipboard" size={17} /> Text kopieren
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-primary"
+                    onClick={openFeedbackEmail}
+                  >
+                    <Icon name="arrow" size={17} /> E-Mail-Entwurf öffnen
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
         </div>
       )}
