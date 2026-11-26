@@ -16,7 +16,7 @@
     "test:browser": "python scripts/browser-smoke.py"
   },
   "dependencies": {
-    "next": "16.2.6",
+    "next": "16.4.6",
     "react": "19.2.6",
     "react-dom": "19.2.6"
   },
@@ -26,10 +26,10 @@
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "eslint": "9.39.4",
-    "eslint-config-next": "16.2.6",
+    "eslint-config-next": "16.4.6",
+    "postcss": "8.5.3",
     "tailwindcss": "4.2.1",
-    "typescript": "5.9.3",
-    "postcss": "8.5.3"
+    "typescript": "5.9.3"
   },
   "type": "module",
   "displayName": "Garden Companion"
